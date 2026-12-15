@@ -1,0 +1,60 @@
+<resources>
+    <string name="app_name">Floating Ken</string>
+    <string name="app_tagline">Float More, Do More</string>
+    <string name="app_version_label">v2.0.0</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_apps">Apps</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Home Dashboard -->
+    <string name="floating_window_title">Floating Window</string>
+    <string name="floating_window_subtitle">Enable floating windows and edge sidebar for supported apps.</string>
+    <string name="installed_apps_label">Installed Apps</string>
+    <string name="pinned_apps_label">Pinned Apps</string>
+    <string name="quick_access_title">Quick Access</string>
+    <string name="see_all">See All</string>
+    <string name="no_pinned_apps_title">No Pinned Apps Yet</string>
+    <string name="no_pinned_apps_desc">Pin your favorite apps to access them quickly!</string>
+    <string name="manage_apps">Manage Apps</string>
+    <string name="features_title">Controls &amp; Tools</string>
+    <string name="sidebar_settings_title">Sidebar Settings</string>
+    <string name="sidebar_settings_desc">Customize edge handle &amp; swipe gesture</string>
+    <string name="floating_settings_title">Floating Window Settings</string>
+    <string name="floating_settings_desc">Adjust window bounds, opacity &amp; resize</string>
+    <string name="app_management_title">App Management</string>
+    <string name="app_management_desc">Search, pin &amp; check app compatibility</string>
+    <string name="system_diagnostics_title">Compatibility &amp; Device</string>
+    <string name="system_diagnostics_desc">Android 13 freeform &amp; overlay checks</string>
+
+    <!-- Installed Applications -->
+    <string name="all_applications_title">All Applications</string>
+    <string name="search_apps_hint">Search apps…</string>
+    <string name="tab_all_apps">All Apps</string>
+    <string name="tab_pinned_apps">Pinned Apps</string>
+    <string name="pin_action">Pin</string>
+    <string name="pinned_action">Pinned</string>
+    <string name="auto_refresh_label">Auto Refresh</string>
+    <string name="compat_freeform_ready">Freeform Ready</string>
+    <string name="compat_resizeable">Resizeable</string>
+    <string name="compat_restricted">Standard Only</string>
+
+    <!-- Empty Sidebar -->
+    <string name="sidebar_title">Floating Ken</string>
+    <string name="sidebar_empty_title">No Pinned Apps</string>
+    <string name="sidebar_empty_desc">Pin some apps to see them here.</string>
+
+    <!-- Permissions & Compatibility -->
+    <string name="overlay_permission_title">Display Over Other Apps</string>
+    <string name="overlay_permission_desc">Required so the manual edge-swipe sidebar and floating controls appear above other apps.</string>
+    <string name="grant_permission">Grant Permission</string>
+    <string name="compat_warning_title">Floating Mode Unavailable</string>
+    <string name="compat_warning_cancel">Stay Here</string>
+    <string name="compat_warning_try_bounds">Try Window Bounds</string>
+    <string name="compat_warning_launch_normal">Launch Full Screen</string>
+    <string name="notif_channel_name">Floating Ken Sidebar</string>
+    <string name="notif_channel_desc">Keeps the manual edge-swipe handle responsive without draining battery.</string>
+    <string name="notif_service_title">Floating Ken Edge Handle Active</string>
+    <string name="notif_service_text">Swipe inward from the screen edge to open your pinned apps.</string>
+</resources>

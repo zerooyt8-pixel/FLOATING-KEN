@@ -1,0 +1,6 @@
+{
+  "name": "Floating Ken",
+  "description": "Native Android floating-window launcher, swipe-to-open edge sidebar, and installed app manager optimized for Android 13.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

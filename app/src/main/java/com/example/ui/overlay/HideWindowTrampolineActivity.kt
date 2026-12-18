@@ -38,13 +38,18 @@ class HideWindowTrampolineActivity : Activity() {
                 null
             } ?: Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION,
+                )
             }
 
-            runCatching { startActivity(targetIntent) }
-            finish()
+            val options = com.example.floating.FloatingWindowLauncher.buildFullscreenOptionsBundle(this)
+            runCatching { startActivity(targetIntent, options) }
+            finishAndRemoveTask()
             disableTransitions()
-        }, 45L)
+        }, 60L)
     }
 
     @Suppress("DEPRECATION")

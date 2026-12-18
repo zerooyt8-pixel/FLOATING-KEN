@@ -57,4 +57,13 @@
     <string name="notif_channel_desc">Keeps the manual edge-swipe handle responsive without draining battery.</string>
     <string name="notif_service_title">Floating Ken Edge Handle Active</string>
     <string name="notif_service_text">Swipe inward from the screen edge to open your pinned apps.</string>
+
+    <!-- Infinix Smart 8 Stay-On-Top Tools -->
+    <string name="stay_on_top_section_title">Stay-On-Top Floating (Infinix Supported)</string>
+    <string name="stay_on_top_section_desc">True system overlay windows that stay pinned above all apps &amp; Home screen without blinking or disappearing.</string>
+    <string name="tool_floating_browser">Floating Browser</string>
+    <string name="tool_floating_notes">Floating Notes</string>
+    <string name="tool_floating_calc">Floating Calc</string>
+    <string name="infinix_smart_panel_tip">Pinned apps (like Lemur Browser) always launch as their real native app. On unrooted Android 13, only Infinix Smart Panel (in Device Settings) can pin external native apps above fullscreen apps; built-in Floating Browser, Notes &amp; Calc stay pinned on top everywhere.</string>
+    <string name="open_infinix_settings">Open Device Settings</string>
 </resources>

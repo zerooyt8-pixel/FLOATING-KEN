@@ -37,8 +37,11 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Swipe
@@ -74,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.InstalledAppInfo
+import com.example.service.FloatingToolMode
 import com.example.ui.FloatingKenUiState
 import com.example.ui.theme.ColorTokens
 
@@ -84,6 +88,8 @@ fun HomeScreen(
     onToggleFloatingMode: (Boolean) -> Unit,
     onGrantOverlayPermission: () -> Unit,
     onGrantUsageAccess: () -> Unit,
+    onOpenStayOnTopTool: (FloatingToolMode) -> Unit,
+    onOpenDeviceSettings: () -> Unit,
     onNavigateToApps: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onPreviewSidebar: () -> Unit,
@@ -257,59 +263,6 @@ fun HomeScreen(
                 }
             }
 
-            // Optional Usage Access Notice so active floating windows stay visible over newly opened apps
-            item {
-                AnimatedVisibility(
-                    visible = uiState.settings.floatingEnabled &&
-                        uiState.settings.keepFloatingWindowOnTop &&
-                        compat != null &&
-                        compat.hasOverlayPermission &&
-                        !compat.hasUsageAccessPermission,
-                ) {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .testTag("usage_access_prompt_card"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        border = BorderStroke(1.dp, ColorTokens.CopperBorderBright),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Stay Floating Over Other Apps",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                                Text(
-                                    text = "Allow Usage Access so floating windows won't disappear when you tap Photos or other apps.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Button(
-                                onClick = onGrantUsageAccess,
-                                modifier = Modifier.testTag("grant_usage_access_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
-                            ) {
-                                Text("Allow", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-            }
-
             // Master Floating Window Switch Card
             item {
                 Card(
@@ -411,6 +364,15 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+
+            // Infinix Smart 8 Supported Stay-On-Top Floating Tools
+            item {
+                StayOnTopToolsCard(
+                    deviceName = compat?.let { "${it.manufacturer} ${it.model}" } ?: "Android 13",
+                    onOpenTool = onOpenStayOnTopTool,
+                    onOpenDeviceSettings = onOpenDeviceSettings,
+                )
             }
 
             // Stat Cards: Installed Apps & Pinned Apps
@@ -814,5 +776,144 @@ private fun FeatureRowCard(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun StayOnTopToolsCard(
+    deviceName: String,
+    onOpenTool: (FloatingToolMode) -> Unit,
+    onOpenDeviceSettings: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("stay_on_top_tools_card"),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, ColorTokens.CopperBorderBright),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.stay_on_top_section_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.stay_on_top_section_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StayOnTopToolButton(
+                    icon = Icons.Rounded.Public,
+                    label = stringResource(R.string.tool_floating_browser),
+                    onClick = { onOpenTool(FloatingToolMode.BROWSER) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_open_floating_browser"),
+                )
+                StayOnTopToolButton(
+                    icon = Icons.Rounded.Description,
+                    label = stringResource(R.string.tool_floating_notes),
+                    onClick = { onOpenTool(FloatingToolMode.NOTES) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_open_floating_notes"),
+                )
+                StayOnTopToolButton(
+                    icon = Icons.Rounded.Calculate,
+                    label = stringResource(R.string.tool_floating_calc),
+                    onClick = { onOpenTool(FloatingToolMode.CALCULATOR) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_open_floating_calc"),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "$deviceName • Pin-On-Top Ready",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                Text(
+                    text = stringResource(R.string.infinix_smart_panel_tip),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(
+                    onClick = onOpenDeviceSettings,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("home_open_device_settings"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.open_infinix_settings),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StayOnTopToolButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, ColorTokens.SubtleBorder, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
 }

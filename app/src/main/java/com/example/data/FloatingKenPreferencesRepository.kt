@@ -51,6 +51,11 @@ class FloatingKenPreferencesRepository(
         val LAST_WINDOW_TOP = intPreferencesKey("last_window_top")
         val LAST_WINDOW_WIDTH = intPreferencesKey("last_window_width")
         val LAST_WINDOW_HEIGHT = intPreferencesKey("last_window_height")
+        val ACTIVE_FLOATING_SESSION = booleanPreferencesKey("active_floating_session")
+        val ACTIVE_FLOATING_PKG = stringPreferencesKey("active_floating_pkg")
+        val ACTIVE_FLOATING_APP_NAME = stringPreferencesKey("active_floating_app_name")
+        val ACTIVE_FLOATING_URL = stringPreferencesKey("active_floating_url")
+        val ACTIVE_FLOATING_MINIMIZED = booleanPreferencesKey("active_floating_minimized")
     }
 
     private val safePreferences: Flow<Preferences> = dataStore.data.catch { exception ->
@@ -73,20 +78,20 @@ class FloatingKenPreferencesRepository(
         FloatingKenSettings(
             floatingEnabled = prefs[Keys.FLOATING_ENABLED] ?: false,
             themeStyle = enumValueOrDefault(prefs[Keys.THEME_STYLE], ThemeStyle.OBSIDIAN_BLACK),
-            sidebarEdge = enumValueOrDefault(prefs[Keys.SIDEBAR_EDGE], SidebarEdge.LEFT),
+            sidebarEdge = enumValueOrDefault(prefs[Keys.SIDEBAR_EDGE], SidebarEdge.RIGHT),
             sidebarStyle = enumValueOrDefault(prefs[Keys.SIDEBAR_STYLE], SidebarStyle.MODERN_GLASS),
             showHandle = prefs[Keys.SHOW_HANDLE] ?: true,
             handleSize = enumValueOrDefault(prefs[Keys.HANDLE_SIZE], HandleSize.MEDIUM),
-            handleOpacity = (prefs[Keys.HANDLE_OPACITY] ?: 0.55f).coerceIn(0.15f, 1.0f),
+            handleOpacity = (prefs[Keys.HANDLE_OPACITY] ?: 0.65f).coerceIn(0.15f, 1.0f),
             handleVerticalBias = (prefs[Keys.HANDLE_VERTICAL_BIAS] ?: 0.46f).coerceIn(0.15f, 0.85f),
             gestureSensitivityDp = (prefs[Keys.GESTURE_SENSITIVITY_DP] ?: 20).coerceIn(12, 64),
             animationSpeed = enumValueOrDefault(prefs[Keys.ANIMATION_SPEED], AnimationSpeed.NORMAL),
             autoCloseSidebar = prefs[Keys.AUTO_CLOSE_SIDEBAR] ?: true,
             defaultWindowSize = enumValueOrDefault(prefs[Keys.DEFAULT_WINDOW_SIZE], WindowSizePreset.MEDIUM),
-            windowPositionMode = enumValueOrDefault(prefs[Keys.WINDOW_POSITION_MODE], WindowPositionMode.CENTERED),
+            windowPositionMode = enumValueOrDefault(prefs[Keys.WINDOW_POSITION_MODE], WindowPositionMode.REMEMBER_LAST),
             resizableWindowEnabled = prefs[Keys.RESIZABLE_WINDOW_ENABLED] ?: true,
             alwaysOnTopControlEnabled = prefs[Keys.ALWAYS_ON_TOP_CONTROL] ?: true,
-            showFloatingDockOnLaunch = prefs[Keys.SHOW_DOCK_ON_LAUNCH] ?: true,
+            showFloatingDockOnLaunch = prefs[Keys.SHOW_DOCK_ON_LAUNCH] ?: false,
             keepFloatingWindowOnTop = prefs[Keys.KEEP_FLOATING_ON_TOP] ?: true,
             preventFullscreenAutoLaunch = prefs[Keys.PREVENT_FULLSCREEN_AUTO] ?: true,
             developerFreeformConfirmedByUser = prefs[Keys.DEV_FREEFORM_CONFIRMED] ?: false,
@@ -96,6 +101,11 @@ class FloatingKenPreferencesRepository(
             lastWindowTopPx = prefs[Keys.LAST_WINDOW_TOP] ?: -1,
             lastWindowWidthPx = prefs[Keys.LAST_WINDOW_WIDTH] ?: -1,
             lastWindowHeightPx = prefs[Keys.LAST_WINDOW_HEIGHT] ?: -1,
+            activeFloatingSession = prefs[Keys.ACTIVE_FLOATING_SESSION] ?: false,
+            activeFloatingPkg = prefs[Keys.ACTIVE_FLOATING_PKG] ?: "",
+            activeFloatingAppName = prefs[Keys.ACTIVE_FLOATING_APP_NAME] ?: "",
+            activeFloatingUrl = prefs[Keys.ACTIVE_FLOATING_URL] ?: "https://www.google.com",
+            activeFloatingMinimized = prefs[Keys.ACTIVE_FLOATING_MINIMIZED] ?: false,
         )
     }
 
@@ -194,7 +204,14 @@ class FloatingKenPreferencesRepository(
     }
 
     suspend fun updateDefaultWindowSize(preset: WindowSizePreset) {
-        dataStore.edit { it[Keys.DEFAULT_WINDOW_SIZE] = preset.name }
+        dataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_WINDOW_SIZE] = preset.name
+            if (preset != WindowSizePreset.CUSTOM) {
+                // Apply preset size immediately while keeping saved (left, top) window position
+                prefs[Keys.LAST_WINDOW_WIDTH] = -1
+                prefs[Keys.LAST_WINDOW_HEIGHT] = -1
+            }
+        }
     }
 
     suspend fun updateWindowPositionMode(mode: WindowPositionMode) {
@@ -243,12 +260,82 @@ class FloatingKenPreferencesRepository(
         dataStore.edit { it[Keys.WINDOW_OPACITY] = opacity.coerceIn(0.45f, 1.0f) }
     }
 
-    suspend fun saveWindowBounds(left: Int, top: Int, width: Int, height: Int) {
+    suspend fun saveWindowBounds(
+        left: Int,
+        top: Int,
+        width: Int,
+        height: Int,
+        markCustomSize: Boolean = false,
+        ensureRememberPosition: Boolean = false,
+    ) {
         dataStore.edit { prefs ->
             prefs[Keys.LAST_WINDOW_LEFT] = left
             prefs[Keys.LAST_WINDOW_TOP] = top
             prefs[Keys.LAST_WINDOW_WIDTH] = width
             prefs[Keys.LAST_WINDOW_HEIGHT] = height
+            if (markCustomSize) {
+                prefs[Keys.DEFAULT_WINDOW_SIZE] = WindowSizePreset.CUSTOM.name
+            }
+            if (ensureRememberPosition) {
+                prefs[Keys.WINDOW_POSITION_MODE] = WindowPositionMode.REMEMBER_LAST.name
+            }
+        }
+    }
+
+    suspend fun updateCustomWindowSize(widthPx: Int, heightPx: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_WINDOW_WIDTH] = widthPx.coerceAtLeast(180)
+            prefs[Keys.LAST_WINDOW_HEIGHT] = heightPx.coerceAtLeast(200)
+            prefs[Keys.DEFAULT_WINDOW_SIZE] = WindowSizePreset.CUSTOM.name
+        }
+    }
+
+    suspend fun resetWindowBounds() {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_WINDOW_LEFT] = -1
+            prefs[Keys.LAST_WINDOW_TOP] = -1
+            prefs[Keys.LAST_WINDOW_WIDTH] = -1
+            prefs[Keys.LAST_WINDOW_HEIGHT] = -1
+            prefs[Keys.DEFAULT_WINDOW_SIZE] = WindowSizePreset.MEDIUM.name
+            prefs[Keys.WINDOW_POSITION_MODE] = WindowPositionMode.REMEMBER_LAST.name
+        }
+    }
+
+    suspend fun saveActiveFloatingSession(
+        packageName: String,
+        appName: String,
+        url: String,
+        minimized: Boolean,
+    ) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_FLOATING_SESSION] = true
+            prefs[Keys.ACTIVE_FLOATING_PKG] = packageName
+            prefs[Keys.ACTIVE_FLOATING_APP_NAME] = appName
+            prefs[Keys.ACTIVE_FLOATING_URL] = url
+            prefs[Keys.ACTIVE_FLOATING_MINIMIZED] = minimized
+        }
+    }
+
+    suspend fun updateActiveFloatingUrl(url: String) {
+        dataStore.edit { prefs ->
+            if (prefs[Keys.ACTIVE_FLOATING_SESSION] == true) {
+                prefs[Keys.ACTIVE_FLOATING_URL] = url
+            }
+        }
+    }
+
+    suspend fun updateActiveFloatingMinimized(minimized: Boolean) {
+        dataStore.edit { prefs ->
+            if (prefs[Keys.ACTIVE_FLOATING_SESSION] == true) {
+                prefs[Keys.ACTIVE_FLOATING_MINIMIZED] = minimized
+            }
+        }
+    }
+
+    suspend fun clearActiveFloatingSession() {
+        dataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_FLOATING_SESSION] = false
+            prefs[Keys.ACTIVE_FLOATING_MINIMIZED] = false
         }
     }
 

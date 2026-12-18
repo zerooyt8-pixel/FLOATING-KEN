@@ -47,6 +47,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -67,6 +69,7 @@ import com.example.data.SidebarStyle
 import com.example.data.ThemeStyle
 import com.example.data.WindowPositionMode
 import com.example.data.WindowSizePreset
+import com.example.floating.FloatingWindowLauncher
 import com.example.ui.FloatingKenUiState
 import com.example.ui.theme.ColorTokens
 import kotlin.math.roundToInt
@@ -86,6 +89,8 @@ fun SettingsScreen(
     onUpdateAnimationSpeed: (AnimationSpeed) -> Unit,
     onUpdateAutoCloseSidebar: (Boolean) -> Unit,
     onUpdateDefaultWindowSize: (WindowSizePreset) -> Unit,
+    onUpdateCustomWindowSizeRatios: (Float, Float) -> Unit,
+    onResetSavedWindowBounds: () -> Unit,
     onUpdateWindowPositionMode: (WindowPositionMode) -> Unit,
     onUpdateResizableWindow: (Boolean) -> Unit,
     onUpdateAlwaysOnTopControl: (Boolean) -> Unit,
@@ -275,6 +280,19 @@ fun SettingsScreen(
             // Section 3: Floating Windows
             item { SectionHeading("Floating Windows") }
             item {
+                val context = LocalContext.current
+                val (screenW, screenH) = FloatingWindowLauncher.getDisplayDimensions(context)
+                val currentWidthRatio = if (settings.lastWindowWidthPx >= 180 && screenW > 0) {
+                    (settings.lastWindowWidthPx.toFloat() / screenW.toFloat()).coerceIn(0.40f, 0.96f)
+                } else {
+                    settings.defaultWindowSize.widthRatio.coerceIn(0.40f, 0.96f)
+                }
+                val currentHeightRatio = if (settings.lastWindowHeightPx >= 200 && screenH > 0) {
+                    (settings.lastWindowHeightPx.toFloat() / screenH.toFloat()).coerceIn(0.26f, 0.88f)
+                } else {
+                    settings.defaultWindowSize.heightRatio.coerceIn(0.26f, 0.88f)
+                }
+
                 SettingsGroupCard {
                     ChipSelectorRow(
                         icon = Icons.Outlined.AspectRatio,
@@ -284,6 +302,31 @@ fun SettingsScreen(
                         labelOf = { it.displayName },
                         onSelect = onUpdateDefaultWindowSize,
                     )
+                    SliderSettingRow(
+                        title = "Floating Window Width",
+                        valueLabel = "${(currentWidthRatio * 100).roundToInt()}%",
+                        value = currentWidthRatio,
+                        valueRange = 0.40f..0.95f,
+                        onValueChange = { newW ->
+                            onUpdateCustomWindowSizeRatios(newW, currentHeightRatio)
+                        },
+                    )
+                    SliderSettingRow(
+                        title = "Floating Window Height",
+                        valueLabel = "${(currentHeightRatio * 100).roundToInt()}%",
+                        value = currentHeightRatio,
+                        valueRange = 0.26f..0.88f,
+                        onValueChange = { newH ->
+                            onUpdateCustomWindowSizeRatios(currentWidthRatio, newH)
+                        },
+                    )
+                    SliderSettingRow(
+                        title = "Floating Window Opacity",
+                        valueLabel = "${(settings.windowOpacity * 100).roundToInt()}%",
+                        value = settings.windowOpacity,
+                        valueRange = 0.45f..1.0f,
+                        onValueChange = onUpdateWindowOpacity,
+                    )
                     ChipSelectorRow(
                         icon = Icons.Outlined.Layers,
                         title = "Window Position Behavior",
@@ -292,38 +335,35 @@ fun SettingsScreen(
                         labelOf = { it.displayName },
                         onSelect = onUpdateWindowPositionMode,
                     )
-                    SwitchSettingRow(
-                        icon = Icons.Outlined.AspectRatio,
-                        title = "Resizable Window Controls",
-                        subtitle = "Show S / M / L presets and +/- resize controls",
-                        checked = settings.resizableWindowEnabled,
-                        onCheckedChange = onUpdateResizableWindow,
-                        testTag = "setting_resizable_switch",
-                    )
-                    SwitchSettingRow(
-                        icon = Icons.Outlined.Layers,
-                        title = "Always-on-Top Controller",
-                        subtitle = "Allow Floating Ken quick-control dock above apps",
-                        checked = settings.alwaysOnTopControlEnabled,
-                        onCheckedChange = onUpdateAlwaysOnTopControl,
-                        testTag = "setting_always_on_top_switch",
-                    )
-                    SwitchSettingRow(
-                        icon = Icons.Outlined.Layers,
-                        title = "Auto-Show Floating Bar & Edge Hide",
-                        subtitle = "Shows the compact bar with Minus (—) Hide-to-Edge bubble and resize controls when launching a floating app",
-                        checked = settings.showFloatingDockOnLaunch,
-                        onCheckedChange = onUpdateShowFloatingDock,
-                        testTag = "setting_show_dock_switch",
-                    )
-                    SwitchSettingRow(
-                        icon = Icons.Outlined.Layers,
-                        title = "Stay Floating Over Other Apps",
-                        subtitle = "Keep un-minimized floating windows on top when you open another app (uses Usage Access)",
-                        checked = settings.keepFloatingWindowOnTop,
-                        onCheckedChange = onUpdateKeepFloatingOnTop,
-                        testTag = "setting_keep_on_top_switch",
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val savedText = if (settings.lastWindowLeftPx >= 0 && settings.lastWindowTopPx >= 0) {
+                            "Saved spot: (${settings.lastWindowLeftPx}, ${settings.lastWindowTopPx})"
+                        } else {
+                            "Drag floating window to auto-save spot & size"
+                        }
+                        Text(
+                            text = savedText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = onResetSavedWindowBounds,
+                            modifier = Modifier.testTag("reset_window_bounds_button"),
+                        ) {
+                            Text(
+                                text = "Reset",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                    }
                     SwitchSettingRow(
                         icon = Icons.Outlined.Security,
                         title = "Prevent Full-Screen Auto-Launch",
@@ -340,13 +380,6 @@ fun SettingsScreen(
                         onCheckedChange = onUpdateDeveloperFreeformConfirmed,
                         testTag = "setting_dev_freeform_confirmed_switch",
                     )
-                    SliderSettingRow(
-                        title = "Controller Opacity",
-                        valueLabel = "${(settings.windowOpacity * 100).roundToInt()}%",
-                        value = settings.windowOpacity,
-                        valueRange = 0.45f..1.0f,
-                        onValueChange = onUpdateWindowOpacity,
-                    )
                 }
             }
 
@@ -361,14 +394,6 @@ fun SettingsScreen(
                         isReady = compat?.hasOverlayPermission == true,
                         onClick = onOpenOverlaySettings,
                         testTag = "system_overlay_status",
-                    )
-                    SystemStatusRow(
-                        icon = Icons.Outlined.Security,
-                        title = "Usage Access (Stay Over Apps)",
-                        statusText = if (compat?.hasUsageAccessPermission == true) "Granted" else "Tap to Allow Keep-On-Top",
-                        isReady = compat?.hasUsageAccessPermission == true,
-                        onClick = onOpenUsageAccessSettings,
-                        testTag = "system_usage_access_status",
                     )
                     SystemStatusRow(
                         icon = Icons.Outlined.DeveloperMode,

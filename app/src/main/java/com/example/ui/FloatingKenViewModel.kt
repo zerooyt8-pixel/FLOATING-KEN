@@ -23,6 +23,7 @@ import com.example.floating.DeviceCompatibilityStatus
 import com.example.floating.FloatingLaunchOutcome
 import com.example.floating.FloatingWindowLauncher
 import com.example.service.FloatingSidebarService
+import com.example.service.FloatingToolMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -215,14 +216,53 @@ class FloatingKenViewModel(application: Application) : AndroidViewModel(applicat
             }
     }
 
+    fun openInfinixSystemSettings(context: Context) {
+        val candidates = listOf(
+            Intent().setClassName("com.transsion.smartpanel", "com.transsion.smartpanel.ui.SmartPanelSettingsActivity"),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val ok = runCatching {
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (ok) return
+        }
+    }
+
+    fun launchStayOnTopTool(
+        context: Context,
+        mode: FloatingToolMode,
+        customTitle: String? = null,
+    ) {
+        val compat = DeviceCompatibilityInspector.inspect(appInstance)
+        compatibilityStatus.value = compat
+        if (!compat.hasOverlayPermission) {
+            requestOverlayEvent.value = true
+            statusMessage.value = "Grant 'Display over other apps' so the Stay-On-Top floating window can appear above all apps."
+            return
+        }
+        viewModelScope.launch {
+            val current = uiState.value.settings
+            if (!current.floatingEnabled) {
+                prefsRepo.setFloatingEnabled(true)
+                FloatingSidebarService.syncService(appInstance, true)
+            }
+            FloatingSidebarService.openFloatingTool(
+                context = appInstance,
+                mode = mode,
+                customTitle = customTitle,
+                url = current.activeFloatingUrl,
+            )
+        }
+    }
+
     fun launchApp(context: Context, app: InstalledAppInfo) {
         val settings = uiState.value.settings
         when (val outcome = FloatingWindowLauncher.launchApp(context, app, settings)) {
             is FloatingLaunchOutcome.LaunchedInFloatingBounds -> {
-                if (settings.alwaysOnTopControlEnabled &&
-                    settings.showFloatingDockOnLaunch &&
-                    Settings.canDrawOverlays(context)
-                ) {
+                if (settings.floatingEnabled && Settings.canDrawOverlays(context)) {
                     FloatingSidebarService.showController(
                         context = context,
                         packageName = app.packageName,
@@ -247,10 +287,7 @@ class FloatingKenViewModel(application: Application) : AndroidViewModel(applicat
         val result = FloatingWindowLauncher.launchWithFreeformBounds(context, decision.app, decision.proposedBounds)
         when (result) {
             is FloatingLaunchOutcome.LaunchedInFloatingBounds -> {
-                if (settings.alwaysOnTopControlEnabled &&
-                    settings.showFloatingDockOnLaunch &&
-                    Settings.canDrawOverlays(context)
-                ) {
+                if (settings.floatingEnabled && Settings.canDrawOverlays(context)) {
                     FloatingSidebarService.showController(
                         context = context,
                         packageName = decision.app.packageName,
@@ -311,6 +348,20 @@ class FloatingKenViewModel(application: Application) : AndroidViewModel(applicat
     fun updatePreventFullscreenAutoLaunch(prevent: Boolean) = viewModelScope.launch { prefsRepo.updatePreventFullscreenAutoLaunch(prevent) }
     fun updateDeveloperFreeformConfirmed(confirmed: Boolean) = viewModelScope.launch { prefsRepo.updateDeveloperFreeformConfirmed(confirmed) }
     fun updateWindowOpacity(opacity: Float) = viewModelScope.launch { prefsRepo.updateWindowOpacity(opacity) }
+
+    fun updateCustomWindowSizeRatios(context: Context, widthRatio: Float, heightRatio: Float) {
+        val (screenW, screenH) = FloatingWindowLauncher.getDisplayDimensions(context)
+        val widthPx = (screenW * widthRatio.coerceIn(0.40f, 0.96f)).toInt()
+        val heightPx = (screenH * heightRatio.coerceIn(0.26f, 0.88f)).toInt()
+        viewModelScope.launch {
+            prefsRepo.updateCustomWindowSize(widthPx = widthPx, heightPx = heightPx)
+        }
+    }
+
+    fun resetSavedWindowBounds() = viewModelScope.launch {
+        prefsRepo.resetWindowBounds()
+        statusMessage.value = "Floating window position & size reset to default."
+    }
 
     fun updateAutoRefreshApps(enabled: Boolean) {
         appsRepo.setAutoRefreshEnabled(enabled)

@@ -36,41 +36,49 @@ object FloatingWindowLauncher {
         val (screenW, screenH) = getDisplayDimensions(context)
         val preset = overridePreset ?: settings.defaultWindowSize
 
+        val minAllowedW = (screenW * 0.36f).roundToInt().coerceAtLeast(220)
+        val maxAllowedW = (screenW * 0.98f).roundToInt().coerceAtLeast(minAllowedW)
+        val minAllowedH = (screenH * 0.22f).roundToInt().coerceAtLeast(240)
+        val maxAllowedH = (screenH * 0.92f).roundToInt().coerceAtLeast(minAllowedH)
+
         val widthPx: Int
         val heightPx: Int
-        if (preset == WindowSizePreset.CUSTOM &&
-            settings.lastWindowWidthPx > 200 &&
-            settings.lastWindowHeightPx > 240
-        ) {
-            widthPx = settings.lastWindowWidthPx.coerceIn((screenW * 0.45f).roundToInt(), (screenW * 0.96f).roundToInt())
-            heightPx = settings.lastWindowHeightPx.coerceIn((screenH * 0.30f).roundToInt(), (screenH * 0.85f).roundToInt())
+        val hasSavedSize = settings.lastWindowWidthPx >= 180 && settings.lastWindowHeightPx >= 200
+        val useSavedSize = overridePreset == null &&
+            hasSavedSize &&
+            (preset == WindowSizePreset.CUSTOM || settings.windowPositionMode == WindowPositionMode.REMEMBER_LAST)
+        if (useSavedSize) {
+            widthPx = settings.lastWindowWidthPx.coerceIn(minAllowedW, maxAllowedW)
+            heightPx = settings.lastWindowHeightPx.coerceIn(minAllowedH, maxAllowedH)
         } else {
-            widthPx = (screenW * preset.widthRatio).roundToInt().coerceAtLeast(320)
-            heightPx = (screenH * preset.heightRatio).roundToInt().coerceAtLeast(360)
+            widthPx = (screenW * preset.widthRatio).roundToInt().coerceIn(minAllowedW, maxAllowedW)
+            heightPx = (screenH * preset.heightRatio).roundToInt().coerceIn(minAllowedH, maxAllowedH)
         }
 
-        val maxLeft = (screenW - widthPx).coerceAtLeast(0)
-        val maxTop = (screenH - heightPx).coerceAtLeast(0)
+        val sideMargin = (screenW * 0.02f).roundToInt().coerceAtLeast(8)
+        val minTop = (screenH * 0.04f).roundToInt().coerceAtLeast(48)
+        val maxLeft = (screenW - widthPx - sideMargin).coerceAtLeast(sideMargin)
+        val maxTop = (screenH - heightPx - 36).coerceAtLeast(minTop)
 
         val leftPx: Int
         val topPx: Int
         when (settings.windowPositionMode) {
             WindowPositionMode.REMEMBER_LAST -> {
                 if (settings.lastWindowLeftPx >= 0 && settings.lastWindowTopPx >= 0) {
-                    leftPx = settings.lastWindowLeftPx.coerceIn(0, maxLeft)
-                    topPx = settings.lastWindowTopPx.coerceIn(48, maxTop.coerceAtLeast(48))
+                    leftPx = settings.lastWindowLeftPx.coerceIn(sideMargin, maxLeft)
+                    topPx = settings.lastWindowTopPx.coerceIn(minTop, maxTop)
                 } else {
                     leftPx = (screenW - widthPx) / 2
-                    topPx = ((screenH - heightPx) * 0.38f).roundToInt()
+                    topPx = ((screenH - heightPx) * 0.42f).roundToInt().coerceIn(minTop, maxTop)
                 }
             }
             WindowPositionMode.CENTERED -> {
                 leftPx = (screenW - widthPx) / 2
-                topPx = (screenH - heightPx) / 2
+                topPx = ((screenH - heightPx) / 2).coerceIn(minTop, maxTop)
             }
             WindowPositionMode.TOP_HALF -> {
                 leftPx = (screenW - widthPx) / 2
-                topPx = (screenH * 0.12f).roundToInt().coerceIn(110, maxTop.coerceAtLeast(110))
+                topPx = (screenH * 0.08f).roundToInt().coerceIn(minTop, maxTop)
             }
         }
 
@@ -131,7 +139,7 @@ object FloatingWindowLauncher {
             context = context,
             app = app,
             newTaskMultiTask = true,
-            reorderToFront = false,
+            preferPackageLaunchIntent = false,
         ) ?: return FloatingLaunchOutcome.Failed("Could not resolve launcher activity for ${app.appName}.")
 
         val optionsBundle: Bundle = buildFreeformOptionsBundle(bounds)
@@ -144,33 +152,41 @@ object FloatingWindowLauncher {
     }
 
     /**
-     * Brings an already-launched floating app task back on top in its Freeform window bounds
-     * WITHOUT FLAG_ACTIVITY_MULTIPLE_TASK so existing state/tabs stay intact.
+     * Brings an already-launched floating app task back on top in Freeform mode
+     * WITHOUT FLAG_ACTIVITY_MULTIPLE_TASK, WITHOUT FLAG_ACTIVITY_REORDER_TO_FRONT,
+     * and WITHOUT animation so it moves the existing task cleanly without blinking or reloading.
      */
     fun restoreFreeformToFront(
         context: Context,
         app: InstalledAppInfo,
-        bounds: Rect,
+        bounds: Rect? = null,
     ): FloatingLaunchOutcome {
         val intent = buildLaunchIntent(
             context = context,
             app = app,
             newTaskMultiTask = false,
-            reorderToFront = true,
+            preferPackageLaunchIntent = true,
+            noAnimation = true,
         ) ?: return FloatingLaunchOutcome.Failed("Could not resolve launcher activity for ${app.appName}.")
 
-        val optionsBundle: Bundle = buildFreeformOptionsBundle(bounds)
+        val optionsBundle: Bundle = buildFreeformOptionsBundle(
+            bounds = bounds,
+            displayId = 0,
+            context = context,
+            noAnimation = true,
+        )
         return runCatching {
             context.startActivity(intent, optionsBundle)
-            FloatingLaunchOutcome.LaunchedInFloatingBounds(bounds)
+            FloatingLaunchOutcome.LaunchedInFloatingBounds(bounds ?: Rect())
         }.getOrElse { err ->
             FloatingLaunchOutcome.Failed(err.localizedMessage ?: "Unable to restore ${app.appName}.")
         }
     }
 
     /**
-     * Hides the active floating window behind the previous app or Home screen when user taps Minus (-),
-     * leaving the side-edge floating bubble ready to restore anytime.
+     * Hides or dismisses the active floating window behind the previous app or Home screen when user
+     * taps Minus (-) or Close (X), launching the trampoline in explicit fullscreen windowing mode
+     * with zero animation so the Freeform task does not flash back.
      */
     fun revealUnderlyingAppOrHome(
         context: Context,
@@ -180,13 +196,14 @@ object FloatingWindowLauncher {
             context = context,
             underlyingPackage = underlyingPackage,
         )
-        runCatching { context.startActivity(trampoline) }
+        val fullscreenOptions = buildFullscreenOptionsBundle(context)
+        runCatching { context.startActivity(trampoline, fullscreenOptions) }
             .onFailure {
                 val homeIntent = Intent(Intent.ACTION_MAIN).apply {
                     addCategory(Intent.CATEGORY_HOME)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 }
-                runCatching { context.startActivity(homeIntent) }
+                runCatching { context.startActivity(homeIntent, fullscreenOptions) }
             }
     }
 
@@ -208,7 +225,7 @@ object FloatingWindowLauncher {
             context = context,
             app = app,
             newTaskMultiTask = false,
-            reorderToFront = false,
+            preferPackageLaunchIntent = false,
         ) ?: return FloatingLaunchOutcome.Failed("Could not resolve launcher activity for ${app.appName}.")
         return runCatching {
             context.startActivity(intent)
@@ -222,8 +239,22 @@ object FloatingWindowLauncher {
         context: Context,
         app: InstalledAppInfo,
         newTaskMultiTask: Boolean,
-        reorderToFront: Boolean,
+        preferPackageLaunchIntent: Boolean = false,
+        noAnimation: Boolean = false,
     ): Intent? {
+        if (preferPackageLaunchIntent) {
+            context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { pkgIntent ->
+                pkgIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (newTaskMultiTask) {
+                    pkgIntent.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                }
+                if (noAnimation) {
+                    pkgIntent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                }
+                return pkgIntent
+            }
+        }
+
         val explicit = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
             component = ComponentName(app.packageName, app.activityName)
@@ -231,8 +262,8 @@ object FloatingWindowLauncher {
             if (newTaskMultiTask) {
                 addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
             }
-            if (reorderToFront) {
-                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            if (noAnimation) {
+                addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
         }
         val resolved = context.packageManager.resolveActivity(explicit, 0)
@@ -243,21 +274,32 @@ object FloatingWindowLauncher {
             if (newTaskMultiTask) {
                 addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
             }
-            if (reorderToFront) {
-                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            if (noAnimation) {
+                addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
         }
     }
 
-    internal fun buildFreeformOptionsBundle(bounds: Rect, displayId: Int = 0): Bundle {
-        val options = ActivityOptions.makeBasic()
-        options.launchBounds = bounds
+    internal fun buildFreeformOptionsBundle(bounds: Rect, displayId: Int = 0): Bundle =
+        buildFreeformOptionsBundle(bounds = bounds, displayId = displayId, context = null, noAnimation = false)
+
+    internal fun buildFreeformOptionsBundle(
+        bounds: Rect?,
+        displayId: Int = 0,
+        context: Context? = null,
+        noAnimation: Boolean = false,
+    ): Bundle {
+        val options = if (noAnimation && context != null) {
+            ActivityOptions.makeCustomAnimation(context, 0, 0)
+        } else {
+            ActivityOptions.makeBasic()
+        }
+        if (bounds != null) {
+            options.launchBounds = bounds
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             options.launchDisplayId = displayId
         }
-        // Try official/hidden setter if permitted, AND write the exact AOSP ActivityOptions bundle keys
-        // directly so Android 10-14 system_server honors WINDOWING_MODE_FREEFORM (5) even when
-        // targetSdk >= 30 restricts reflective access to @SystemApi/@hide setters.
         runCatching {
             val method = ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
             method.invoke(options, WINDOWING_MODE_FREEFORM)
@@ -268,6 +310,22 @@ object FloatingWindowLauncher {
         return bundle
     }
 
+    internal fun buildFullscreenOptionsBundle(context: Context, displayId: Int = 0): Bundle {
+        val options = ActivityOptions.makeCustomAnimation(context, 0, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            options.launchDisplayId = displayId
+        }
+        runCatching {
+            val method = ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
+            method.invoke(options, WINDOWING_MODE_FULLSCREEN)
+        }
+        val bundle = options.toBundle()
+        bundle.putInt(KEY_LAUNCH_WINDOWING_MODE, WINDOWING_MODE_FULLSCREEN)
+        bundle.putInt(KEY_LAUNCH_DISPLAY_ID, displayId)
+        return bundle
+    }
+
+    private const val WINDOWING_MODE_FULLSCREEN = 1
     private const val WINDOWING_MODE_FREEFORM = 5
     internal const val KEY_LAUNCH_WINDOWING_MODE = "android.activity.windowingMode"
     internal const val KEY_LAUNCH_DISPLAY_ID = "android.activity.launchDisplayId"
@@ -284,5 +342,64 @@ object FloatingWindowLauncher {
             wm.defaultDisplay.getMetrics(dm)
             dm.widthPixels to dm.heightPixels
         }
+    }
+
+    private val KNOWN_BROWSER_PACKAGES = setOf(
+        "com.android.chrome",
+        "com.chrome.beta",
+        "com.chrome.dev",
+        "com.chrome.canary",
+        "org.chromium.chrome",
+        "com.lemurbrowser.exts",
+        "com.lemur.browser",
+        "org.mozilla.firefox",
+        "org.mozilla.fenix",
+        "com.opera.browser",
+        "com.opera.mini.native",
+        "com.brave.browser",
+        "com.microsoft.emmx",
+        "com.sec.android.app.sbrowser",
+        "com.duckduckgo.mobile.android",
+        "mark.via.gp",
+        "com.kiwibrowser.browser",
+        "com.UCMobile.intl",
+        "com.yandex.browser",
+        "com.vivaldi.browser",
+    )
+
+    fun isBrowserApp(context: Context, packageName: String): Boolean {
+        val normalized = packageName.lowercase()
+        if (normalized in KNOWN_BROWSER_PACKAGES || normalized.contains("lemurbrowser")) {
+            return true
+        }
+        val browseIntent = Intent(
+            Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://www.google.com"),
+        ).addCategory(Intent.CATEGORY_BROWSABLE)
+        val browserHandlers = runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.queryIntentActivities(browseIntent, 0)
+                .mapNotNull { it.activityInfo?.packageName?.lowercase() }
+                .toSet()
+        }.getOrDefault(emptySet())
+        return normalized in browserHandlers
+    }
+
+    fun normalizeBrowserInput(rawInput: String): String {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return "https://www.google.com"
+        if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            return trimmed
+        }
+        val looksLikeDomain = !trimmed.contains(' ') &&
+            trimmed.contains('.') &&
+            trimmed.substringAfterLast('.').length >= 2
+        if (looksLikeDomain) {
+            return "https://$trimmed"
+        }
+        val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        return "https://www.google.com/search?q=$encoded"
     }
 }

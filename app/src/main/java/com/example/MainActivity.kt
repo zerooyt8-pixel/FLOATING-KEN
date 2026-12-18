@@ -193,6 +193,17 @@ class MainActivity : ComponentActivity() {
                                         onGrantUsageAccess = {
                                             viewModel.openUsageAccessSettings(context)
                                         },
+                                        onOpenStayOnTopTool = { mode ->
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                                uiState.compatibilityStatus?.hasNotificationPermission == false
+                                            ) {
+                                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            }
+                                            viewModel.launchStayOnTopTool(context, mode)
+                                        },
+                                        onOpenDeviceSettings = {
+                                            viewModel.openInfinixSystemSettings(context)
+                                        },
                                         onNavigateToApps = { navigateToTab(ROUTE_APPS) },
                                         onNavigateToSettings = { navigateToTab(ROUTE_SETTINGS) },
                                         onPreviewSidebar = {
@@ -233,6 +244,10 @@ class MainActivity : ComponentActivity() {
                                         onUpdateAnimationSpeed = viewModel::updateAnimationSpeed,
                                         onUpdateAutoCloseSidebar = viewModel::updateAutoCloseSidebar,
                                         onUpdateDefaultWindowSize = viewModel::updateDefaultWindowSize,
+                                        onUpdateCustomWindowSizeRatios = { wRatio, hRatio ->
+                                            viewModel.updateCustomWindowSizeRatios(context, wRatio, hRatio)
+                                        },
+                                        onResetSavedWindowBounds = viewModel::resetSavedWindowBounds,
                                         onUpdateWindowPositionMode = viewModel::updateWindowPositionMode,
                                         onUpdateResizableWindow = viewModel::updateResizableWindow,
                                         onUpdateAlwaysOnTopControl = viewModel::updateAlwaysOnTopControl,
